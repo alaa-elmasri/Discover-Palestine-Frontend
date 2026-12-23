@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+
+/* تحميل إعدادات Tailwind */
+@config "../../tailwind.config.js";
+
+/* تنسيقات خرائط Leaflet */
+@import './map.css';
