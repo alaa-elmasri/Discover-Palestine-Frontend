@@ -1,6 +1,5 @@
 import { getToken } from '../utils/auth'
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
+import { API_BASE_URL } from './apiConfig'
 
 const VISITOR_KEY = 'discoverPalestineVisitorId'
 const ANALYTICS_SESSION_KEY = 'discoverPalestineAnalyticsSessionId'

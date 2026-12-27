@@ -10,13 +10,14 @@ import ContentCard from '../components/common/ContentCard.vue'
 import SearchBar from '../components/common/SearchBar.vue'
 
 import { landmarks as localLandmarks } from '../data/landmarks'
+import { API_BASE_URL } from '../services/apiConfig.js'
 
 const { locale } = useI18n()
 
 const isArabic = computed(() => locale.value === 'ar')
 const direction = computed(() => (isArabic.value ? 'rtl' : 'ltr'))
 
-const API_URL = 'http://127.0.0.1:8000/api/landmarks'
+const API_URL = `${API_BASE_URL}/landmarks`
 
 const landmarks = ref([])
 const searchQuery = ref('')

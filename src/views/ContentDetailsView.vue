@@ -21,6 +21,7 @@ import {
 } from '../data/handicrafts.js'
 
 import { trackPageView } from '../services/analyticsService.js'
+import { API_BASE_URL } from '../services/apiConfig.js'
 
 const route = useRoute()
 const { locale } = useI18n()
@@ -35,8 +36,6 @@ const databaseContentSlugs = ref(new Set())
 
 const isArabic = computed(() => locale.value === 'ar')
 const direction = computed(() => (isArabic.value ? 'rtl' : 'ltr'))
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
 
 const API_URLS = {
   landmarks: `${API_BASE_URL}/landmarks`,

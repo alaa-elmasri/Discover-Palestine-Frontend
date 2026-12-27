@@ -1,19 +1,9 @@
-const API_BASE_URL = 'http://127.0.0.1:8000/api'
-const SESSION_KEY = 'discoverPalestineSession'
-
-// قراءة توكن المستخدم الحالي
-function getAuthToken() {
-  try {
-    const session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')
-    return session?.token || null
-  } catch {
-    return null
-  }
-}
+import { API_BASE_URL } from './apiConfig'
+import { getToken } from '../utils/auth'
 
 // إرسال طلب إلى Laravel
 async function cityRequest(endpoint, options = {}) {
-  const token = getAuthToken()
+  const token = getToken()
 
   if (!token) {
     throw new Error('انتهت جلسة الدخول. يرجى تسجيل الدخول مرة أخرى.')

@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue'
+import { API_BASE_URL } from '../services/apiConfig'
 
-const API_URL = 'http://127.0.0.1:8000/api/handicrafts'
+const API_URL = `${API_BASE_URL}/handicrafts`
 const STORAGE_KEY = 'discoverPalestineHandicrafts'
 
 const EMBROIDERY_SLUG = 'palestinian-embroidery'

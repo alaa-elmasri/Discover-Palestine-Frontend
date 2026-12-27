@@ -8,10 +8,11 @@ import MainFooter from '../components/layout/MainFooter.vue'
 import ContentCard from '../components/common/ContentCard.vue'
 import SearchBar from '../components/common/SearchBar.vue'
 import { clothing as localClothing } from '../data/clothing.js'
+import { API_BASE_URL } from '../services/apiConfig.js'
 
 const { t, locale } = useI18n()
 
-const API_URL = 'http://127.0.0.1:8000/api/clothing'
+const API_URL = `${API_BASE_URL}/clothing`
 
 const isArabic = computed(() => locale.value === 'ar')
 const direction = computed(() => (isArabic.value ? 'rtl' : 'ltr'))
@@ -89,36 +90,24 @@ function normalizeClothing(item) {
 
   return {
     id: item.id,
-
     name: isArabic.value ? nameAr || nameEn : nameEn || nameAr,
-
     nameAr,
     nameEn,
-
     slug: item.slug || localItem?.slug || '',
-
     category: isArabic.value ? categoryAr || categoryEn : categoryEn || categoryAr,
-
     categoryAr,
     categoryEn,
-
     region: isArabic.value ? regionAr || regionEn : regionEn || regionAr,
-
     regionAr,
     regionEn,
-
     shortDescription: isArabic.value
       ? shortDescriptionAr || shortDescriptionEn
       : shortDescriptionEn || shortDescriptionAr,
-
     shortDescriptionAr,
     shortDescriptionEn,
-
     description: isArabic.value ? descriptionAr || descriptionEn : descriptionEn || descriptionAr,
-
     descriptionAr,
     descriptionEn,
-
     image: item.image || localItem?.image || '',
     featured: extraData.featured ?? localItem?.featured ?? false,
     status: item.status || '',
@@ -197,19 +186,14 @@ function toggleFavorite(id) {
 function updateClothingLanguage() {
   clothing.value = clothing.value.map((item) => ({
     ...item,
-
     name: isArabic.value ? item.nameAr || item.nameEn : item.nameEn || item.nameAr,
-
     category: isArabic.value
       ? item.categoryAr || item.categoryEn
       : item.categoryEn || item.categoryAr,
-
     region: isArabic.value ? item.regionAr || item.regionEn : item.regionEn || item.regionAr,
-
     shortDescription: isArabic.value
       ? item.shortDescriptionAr || item.shortDescriptionEn
       : item.shortDescriptionEn || item.shortDescriptionAr,
-
     description: isArabic.value
       ? item.descriptionAr || item.descriptionEn
       : item.descriptionEn || item.descriptionAr,

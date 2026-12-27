@@ -1,8 +1,9 @@
 import axios from 'axios'
 import { getToken } from '../utils/auth'
+import { API_BASE_URL } from './apiConfig'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://api.discover-palestine.test/api',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',

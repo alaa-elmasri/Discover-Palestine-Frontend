@@ -16,11 +16,12 @@ import {
 import MainNavbar from '../components/layout/MainNavbar.vue'
 import MainFooter from '../components/layout/MainFooter.vue'
 import { getToken } from '../utils/auth.js'
+import { API_BASE_URL } from '../services/apiConfig.js'
 
 const router = useRouter()
 
-const API_URL = 'http://127.0.0.1:8000/api/clothing'
-const ADMIN_API_URL = 'http://127.0.0.1:8000/api/admin/clothing'
+const API_URL = `${API_BASE_URL}/clothing`
+const ADMIN_API_URL = `${API_BASE_URL}/admin/clothing`
 
 const clothing = ref([])
 const searchQuery = ref('')

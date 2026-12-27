@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import MainNavbar from '../components/layout/MainNavbar.vue'
 import MainFooter from '../components/layout/MainFooter.vue'
 import { landmarks as localLandmarks } from '../data/landmarks.js'
+import { API_BASE_URL } from '../services/apiConfig.js'
+import { getToken } from '../utils/auth.js'
 
 const router = useRouter()
-const API_URL = 'http://127.0.0.1:8000/api'
+const API_URL = API_BASE_URL
 
 const landmarks = ref([])
 const isLoading = ref(false)
@@ -76,15 +78,7 @@ function getErrorMessage(error, fallback) {
 
 // قراءة رمز المصادقة وإرسال الطلب إلى Laravel.
 async function apiRequest(url, options = {}) {
-  const token = (() => {
-    try {
-      const session = JSON.parse(localStorage.getItem('discoverPalestineSession') || 'null')
-
-      return session?.token || null
-    } catch {
-      return null
-    }
-  })()
+  const token = getToken()
 
   const response = await fetch(`${API_URL}${url}`, {
     ...options,
