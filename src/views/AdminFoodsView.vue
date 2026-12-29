@@ -53,6 +53,8 @@ const emptyForm = () => ({
 })
 
 const form = ref(emptyForm())
+const originalImage = ref('')
+const originalImageSource = ref('')
 
 // --------------------------------------------------
 // Authentication
@@ -264,6 +266,8 @@ const draftCount = computed(() => foods.value.filter((food) => food.status === '
 function openAddForm() {
   editingId.value = null
   form.value = emptyForm()
+  originalImage.value = ''
+  originalImageSource.value = ''
 
   slugManuallyEdited.value = false
   errorMessage.value = ''
@@ -285,6 +289,9 @@ function openEditForm(food) {
     ...food,
   }
 
+  originalImage.value = String(food.image || '').trim()
+  originalImageSource.value = String(food.imageSource || '').trim()
+
   slugManuallyEdited.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -303,6 +310,8 @@ function closeForm() {
   showForm.value = false
   editingId.value = null
   form.value = emptyForm()
+  originalImage.value = ''
+  originalImageSource.value = ''
 
   slugManuallyEdited.value = false
   errorMessage.value = ''
@@ -314,41 +323,50 @@ function closeForm() {
 
 function prepareFoodData() {
   return {
-    name: form.value.name.trim(),
-    name_en: form.value.nameEn.trim(),
-    slug: form.value.slug.trim(),
-    category: form.value.category.trim(),
-    region: form.value.region.trim(),
+    name: String(form.value.name || '').trim(),
+    name_en: String(form.value.nameEn || '').trim(),
+    slug: String(form.value.slug || '').trim(),
+    category: String(form.value.category || '').trim(),
+    region: String(form.value.region || '').trim(),
 
-    shortDescription: form.value.shortDescription.trim(),
-    description: form.value.description.trim(),
+    shortDescription: String(form.value.shortDescription || '').trim(),
+    description: String(form.value.description || '').trim(),
 
-    image: form.value.image.trim(),
-    imageSource: form.value.imageSource.trim(),
+    image: String(form.value.image || '').trim() || originalImage.value,
+    imageSource: String(form.value.imageSource || '').trim(),
     featured: Boolean(form.value.featured),
     status: form.value.status,
   }
 }
 
+function isValidHttpUrl(value) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 function validateForm() {
   if (
-    !form.value.name.trim() ||
-    !form.value.nameEn.trim() ||
-    !form.value.slug.trim() ||
-    !form.value.category.trim() ||
-    !form.value.region.trim() ||
-    !form.value.description.trim()
+    !String(form.value.name || '').trim() ||
+    !String(form.value.nameEn || '').trim() ||
+    !String(form.value.slug || '').trim() ||
+    !String(form.value.category || '').trim() ||
+    !String(form.value.region || '').trim() ||
+    !String(form.value.description || '').trim()
   ) {
     errorMessage.value = 'يرجى تعبئة جميع الحقول المطلوبة.'
     return false
   }
 
-  if (!form.value.image.trim() && editingId.value === null) {
+  if (!String(form.value.image || '').trim() && editingId.value === null) {
     errorMessage.value = 'يرجى إدخال رابط صورة للأكلة الجديدة.'
     return false
   }
 
-  if (!/^[a-zA-Z0-9-]+$/.test(form.value.slug.trim())) {
+  if (!/^[a-zA-Z0-9-]+$/.test(String(form.value.slug || '').trim())) {
     errorMessage.value = 'الرابط المختصر يجب أن يحتوي على أحرف إنجليزية وأرقام وشرطات فقط.'
     return false
   }
@@ -360,8 +378,10 @@ function validateForm() {
 
   const duplicateSlug = foods.value.some(
     (food) =>
-      food.slug.toLowerCase() === form.value.slug.trim().toLowerCase() &&
-      food.id !== editingId.value,
+      food.slug.toLowerCase() ===
+        String(form.value.slug || '')
+          .trim()
+          .toLowerCase() && food.id !== editingId.value,
   )
 
   if (duplicateSlug) {
@@ -369,17 +389,27 @@ function validateForm() {
     return false
   }
 
-  try {
-    if (form.value.image.trim()) {
-      new URL(form.value.image.trim())
-    }
+  const imageValue = String(form.value.image || '').trim()
+  const imageSourceValue = String(form.value.imageSource || '').trim()
+  const imageWasChanged = imageValue !== originalImage.value
+  const imageSourceWasChanged = imageSourceValue !== originalImageSource.value
 
-    if (form.value.imageSource.trim()) {
-      new URL(form.value.imageSource.trim())
+  // Validate only a new or changed image URL.
+  // An unchanged existing URL must not prevent editing unrelated fields.
+  if ((editingId.value === null || imageWasChanged) && imageValue) {
+    if (!isValidHttpUrl(imageValue)) {
+      errorMessage.value = 'يرجى إدخال رابط صورة صالح يبدأ بـ http أو https.'
+      return false
     }
-  } catch {
-    errorMessage.value = 'يرجى إدخال رابط صورة ومصدر صورة صالح.'
-    return false
+  }
+
+  // Image source is optional. Validate it only when entered or changed.
+  if (imageSourceValue && (editingId.value === null || imageSourceWasChanged)) {
+    if (!isValidHttpUrl(imageSourceValue)) {
+      errorMessage.value =
+        'مصدر الصورة اختياري، لكن إذا أدخلته فيجب أن يكون رابطًا صالحًا يبدأ بـ http أو https.'
+      return false
+    }
   }
 
   return true
@@ -430,6 +460,8 @@ async function saveFood() {
     showForm.value = false
     editingId.value = null
     form.value = emptyForm()
+    originalImage.value = ''
+    originalImageSource.value = ''
     slugManuallyEdited.value = false
 
     successMessage.value =
@@ -716,7 +748,7 @@ onMounted(() => {
               <label class="mb-2 block text-sm font-bold text-gray-700">رابط الصورة *</label>
               <input
                 v-model="form.image"
-                type="url"
+                type="text"
                 dir="ltr"
                 :required="editingId === null"
                 class="w-full rounded-xl border border-gray-200 px-4 py-3 text-left text-sm outline-none focus:border-[#176B45]"
@@ -731,7 +763,7 @@ onMounted(() => {
               <label class="mb-2 block text-sm font-bold text-gray-700">مصدر الصورة</label>
               <input
                 v-model="form.imageSource"
-                type="url"
+                type="text"
                 dir="ltr"
                 class="w-full rounded-xl border border-gray-200 px-4 py-3 text-left text-sm outline-none focus:border-[#176B45]"
                 placeholder="https://example.com/source"
