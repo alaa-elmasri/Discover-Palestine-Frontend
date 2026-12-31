@@ -38,6 +38,7 @@ const isArabic = computed(() => locale.value === 'ar')
 const direction = computed(() => (isArabic.value ? 'rtl' : 'ltr'))
 
 const API_URLS = {
+  cities: `${API_BASE_URL}/cities`,
   landmarks: `${API_BASE_URL}/landmarks`,
   foods: `${API_BASE_URL}/foods`,
   clothing: `${API_BASE_URL}/clothing`,
@@ -95,6 +96,7 @@ const text = computed(() =>
           handicrafts:
             'تعذر تحميل تفاصيل الحرفة اليدوية. تأكدي من تشغيل خادم Laravel ثم حاولي مرة أخرى.',
           landmarks: 'تعذر تحميل تفاصيل المعلم. تأكدي من تشغيل خادم Laravel ثم حاولي مرة أخرى.',
+          cities: 'تعذر تحميل تفاصيل المدينة. حاولي تحديث الصفحة مرة أخرى.',
         },
       }
     : {
@@ -131,6 +133,7 @@ const text = computed(() =>
             'Unable to load handicraft details. Make sure Laravel is running, then try again.',
           landmarks:
             'Unable to load landmark details. Make sure Laravel is running, then try again.',
+          cities: 'Unable to load city details. Please refresh the page and try again.',
         },
       },
 )
@@ -292,9 +295,50 @@ function getLocalLandmarkItems() {
   return localLandmarks.map((landmark) => normalizeLandmark(landmark))
 }
 
+// توحيد شكل بيانات المدينة القادمة من API مع شكل البيانات المحلية
+function normalizeCity(item) {
+  const slug = String(item.slug || route.params.slug || '')
+    .trim()
+    .toLowerCase()
+
+  const local =
+    cities.find(
+      (city) =>
+        String(city.slug || '')
+          .trim()
+          .toLowerCase() === slug,
+    ) || {}
+
+  return {
+    id: item.id ?? local.id,
+    name: item.name_ar || item.title_ar || local.name || '',
+    nameEn: item.name_en || item.title_en || local.nameEn || '',
+    slug,
+    region: item.region || local.region || '',
+    regionEn: item.region_en || local.regionEn || '',
+    location: item.location || local.location || '',
+    locationEn: item.location_en || local.locationEn || '',
+    shortDescription: item.short_description || local.shortDescription || item.description || '',
+    shortDescriptionEn:
+      item.short_description_en || local.shortDescriptionEn || item.description_en || '',
+    description: item.description || local.description || '',
+    descriptionEn: item.description_en || local.descriptionEn || '',
+    image: item.image || local.image || '',
+    mapUrl: item.map_url || local.mapUrl || '',
+    featured: item.featured ?? local.featured ?? false,
+  }
+}
+
 async function fetchApiContent() {
   const type = route.params.type
-  const apiUrl = API_URLS[type]
+  const requestedSlug = String(route.params.slug || '')
+    .trim()
+    .toLowerCase()
+
+  // المدن لها endpoint خاص بالتفاصيل باستخدام slug
+  // أما بقية أنواع المحتوى فتستخدم endpoints القوائم الحالية
+  const apiUrl =
+    type === 'cities' ? `${API_URLS.cities}/${encodeURIComponent(requestedSlug)}` : API_URLS[type]
 
   if (!apiUrl) return
 
@@ -317,7 +361,37 @@ async function fetchApiContent() {
 
     const result = await response.json()
 
-    if (!result.success || !Array.isArray(result.data)) {
+    if (!result.success) {
+      throw new Error(result.message || 'Invalid API response')
+    }
+
+    // استجابة تفاصيل المدينة كائن واحد، وليست مصفوفة
+    if (type === 'cities') {
+      const city = result.data
+
+      if (!city || Array.isArray(city) || typeof city !== 'object') {
+        throw new Error('Invalid city API response: city data is missing')
+      }
+
+      if (city.status !== 'published') {
+        throw new Error(`City is not published: ${city.status}`)
+      }
+
+      const normalizedCity = normalizeCity(city)
+
+      if (normalizedCity.slug !== requestedSlug) {
+        throw new Error(
+          `City slug mismatch. Requested: ${requestedSlug}, Received: ${normalizedCity.slug}`,
+        )
+      }
+
+      apiItems.value = [normalizedCity]
+      databaseContentSlugs.value = new Set([normalizedCity.slug])
+
+      return
+    }
+
+    if (!Array.isArray(result.data)) {
       throw new Error('Invalid API response')
     }
 
@@ -348,6 +422,16 @@ async function fetchApiContent() {
     if (type === 'landmarks') {
       apiItems.value = getLocalLandmarkItems()
       errorMessage.value = ''
+    } else if (type === 'cities') {
+      const localCity = cities.find(
+        (city) =>
+          String(city.slug || '')
+            .trim()
+            .toLowerCase() === requestedSlug,
+      )
+
+      apiItems.value = localCity ? [normalizeCity(localCity)] : []
+      errorMessage.value = localCity ? '' : text.value.errorMessages.cities
     } else {
       errorMessage.value =
         text.value.errorMessages[type] || 'Unable to load data. Please try again.'
@@ -359,10 +443,17 @@ async function fetchApiContent() {
 
 const currentItem = computed(() => {
   const type = route.params.type
-  const slug = route.params.slug
+  const slug = String(route.params.slug || '')
+    .trim()
+    .toLowerCase()
   const items = isApiContent.value ? apiItems.value : type === 'cities' ? cities : []
 
-  const item = items.find((entry) => entry.slug === slug)
+  const item = items.find(
+    (entry) =>
+      String(entry.slug || '')
+        .trim()
+        .toLowerCase() === slug,
+  )
 
   if (!item) return null
 
@@ -420,9 +511,10 @@ const aboutTitle = computed(() => {
   return text.value.aboutCity
 })
 
+// إعادة جلب البيانات عند تغيير نوع المحتوى أو slug
 watch(
-  () => route.params.type,
-  (newType) => {
+  () => [route.params.type, route.params.slug],
+  ([newType]) => {
     imageFailed.value = false
     isClothingMapOpen.value = false
 

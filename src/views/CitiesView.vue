@@ -107,32 +107,39 @@ function getLocalCity(slug) {
 }
 
 // توحيد بيانات Laravel مع الترجمات المحلية.
+
 function normalizeCity(city) {
   const local = getLocalCity(city.slug)
 
   return {
-    id: city.id,
+    id: city.id ?? local.id,
 
-    name: local.name || city.name_ar || city.title_ar || '',
-    nameEn: local.nameEn || city.name_en || city.title_en || '',
+    // بيانات Laravel أولاً، والبيانات المحلية بديل عند غيابها.
+    name: city.name_ar || city.title_ar || local.name || '',
+    nameEn: city.name_en || city.title_en || local.nameEn || '',
 
-    slug: city.slug || '',
+    slug: city.slug || local.slug || '',
 
-    region: local.region || city.region || '',
-    regionEn: local.regionEn || city.region_en || '',
+    region: city.region || local.region || '',
+    regionEn: city.region_en || city.regionEn || local.regionEn || '',
 
-    location: local.location || city.location || '',
-    locationEn: local.locationEn || city.location_en || '',
+    location: city.location || local.location || '',
+    locationEn: city.location_en || city.locationEn || local.locationEn || '',
 
-    shortDescription: local.shortDescription || city.short_description || city.description || '',
+    shortDescription: city.short_description || local.shortDescription || city.description || '',
 
     shortDescriptionEn:
-      local.shortDescriptionEn || city.short_description_en || city.description_en || '',
+      city.short_description_en ||
+      local.shortDescriptionEn ||
+      city.description_en ||
+      local.descriptionEn ||
+      '',
 
-    description: local.description || city.description || '',
-    descriptionEn: local.descriptionEn || city.description_en || '',
+    description: city.description || local.description || '',
+    descriptionEn: city.description_en || local.descriptionEn || '',
 
-    image: local.image || city.image || '',
+    // الحفاظ على الصور والبيانات المحلية الموجودة.
+    image: city.image || local.image || '',
     mapUrl: local.mapUrl || city.map_url || '',
     featured: local.featured ?? false,
   }

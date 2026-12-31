@@ -363,6 +363,12 @@ async function saveLandmark() {
     return
   }
 
+  // الوصف الإنجليزي مطلوب عند الإضافة فقط، وليس عند التعديل.
+  if (!isEditing.value && !landmarkData.description_en) {
+    errorMessage.value = 'الوصف الكامل بالإنجليزية مطلوب عند إضافة معلم جديد.'
+    return
+  }
+
   if (!/^[a-zA-Z0-9-]+$/.test(landmarkData.slug)) {
     errorMessage.value = 'الرابط المختصر يجب أن يحتوي على أحرف إنجليزية وأرقام وشرطات فقط.'
     return
@@ -796,20 +802,25 @@ onMounted(loadPageData)
             <!-- الوصف الإنجليزي -->
             <div class="md:col-span-2">
               <label class="mb-2 block font-semibold text-gray-700">
-                الوصف الكامل بالإنجليزية *
+                الوصف الكامل بالإنجليزية
+                <span v-if="!isEditing">*</span>
+                <span v-else class="text-xs font-normal text-gray-400">
+                  (اختياري عند التعديل)
+                </span>
               </label>
 
               <textarea
                 v-model="form.descriptionEn"
                 rows="8"
-                required
+                :required="!isEditing"
                 dir="ltr"
                 placeholder="Enter the complete approved English description..."
                 class="w-full resize-y rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
               ></textarea>
 
               <p class="mt-1 text-xs text-gray-500">
-                هذا هو النص الإنجليزي المعتمد. سيُحفظ كما هو ويُستخدم مصدرًا للترجمة العربية.
+                هذا هو النص الإنجليزي المعتمد. عند الإضافة يكون مطلوبًا، وعند تعديل معلم موجود يمكن
+                تركه فارغًا دون حذف الترجمة الإنجليزية السابقة.
               </p>
             </div>
           </div>

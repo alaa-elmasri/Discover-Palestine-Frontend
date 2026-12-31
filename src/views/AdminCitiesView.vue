@@ -1,6 +1,19 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  ArrowRight,
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  Save,
+  X,
+  MapPin,
+  RotateCcw,
+  MapPinned,
+} from 'lucide-vue-next'
+
 import MainNavbar from '../components/layout/MainNavbar.vue'
 import MainFooter from '../components/layout/MainFooter.vue'
 
@@ -13,11 +26,13 @@ import {
 
 const router = useRouter()
 
+// البيانات والحالات
 const cities = ref([])
 const isLoading = ref(true)
 const isSaving = ref(false)
 const deletingId = ref(null)
 
+const showForm = ref(false)
 const isEditing = ref(false)
 const editingId = ref(null)
 
@@ -25,66 +40,121 @@ const searchQuery = ref('')
 const errorMessage = ref('')
 const successMessage = ref('')
 
+// النموذج: الحقول العربية فقط، والبيانات المولدة يتولاها Backend
 const emptyForm = () => ({
   name_ar: '',
-  name_en: '',
-  slug: '',
   region: '',
   short_description: '',
   description: '',
   image: '',
-  map_url: '',
   status: 'published',
-  latitude: '',
-  longitude: '',
 })
 
 const form = ref(emptyForm())
 
-// تحويل بيانات المدينة القادمة من قاعدة البيانات إلى النموذج
-function mapCityToForm(city) {
+// الإحصائيات
+const totalCities = computed(() => cities.value.length)
+
+const publishedCities = computed(
+  () => cities.value.filter((city) => city.status === 'published').length,
+)
+
+const draftCities = computed(() => cities.value.filter((city) => city.status === 'draft').length)
+
+// تطبيع بيانات المدينة القادمة من API مع الحفاظ على بقية الحقول
+function normalizeCity(city) {
   return {
+    ...city,
+    id: city.id,
     name_ar: city.name_ar || '',
     name_en: city.name_en || '',
     slug: city.slug || '',
     region: city.region || '',
+    region_en: city.region_en || '',
+    short_description: city.short_description || '',
+    short_description_en: city.short_description_en || '',
+    description: city.description || '',
+    description_en: city.description_en || '',
+    image: city.image || '',
+    map_url: city.map_url || '',
+    latitude: city.latitude ?? null,
+    longitude: city.longitude ?? null,
+    status: city.status || 'draft',
+  }
+}
+
+// تحويل بيانات المدينة إلى حقول النموذج فقط
+function mapCityToForm(city) {
+  return {
+    name_ar: city.name_ar || '',
+    region: city.region || '',
     short_description: city.short_description || '',
     description: city.description || '',
     image: city.image || '',
-    map_url: city.map_url || '',
     status: city.status || 'draft',
-    latitude: city.latitude ?? '',
-    longitude: city.longitude ?? '',
   }
 }
 
 // جلب المدن من Laravel
-async function loadCities() {
+async function loadCities({ showError = true } = {}) {
   isLoading.value = true
-  errorMessage.value = ''
+
+  if (showError) {
+    errorMessage.value = ''
+  }
 
   try {
-    cities.value = await fetchAdminCities()
+    const result = await fetchAdminCities()
+
+    if (!Array.isArray(result)) {
+      throw new Error('استجابة الخادم غير متوقعة أثناء تحميل المدن.')
+    }
+
+    cities.value = result.map(normalizeCity)
+    return true
   } catch (error) {
-    errorMessage.value = error.message
+    if (showError) {
+      errorMessage.value = error.message || 'تعذر تحميل المدن. يرجى المحاولة مرة أخرى.'
+    }
+
+    return false
   } finally {
     isLoading.value = false
   }
 }
 
-// البحث في المدن
+// البحث في بيانات المدن
 const filteredCities = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
 
-  if (!query) return cities.value
+  if (!query) {
+    return cities.value
+  }
 
-  return cities.value.filter((city) =>
-    [city.name_ar, city.name_en, city.region, city.description, city.slug]
-      .join(' ')
-      .toLowerCase()
-      .includes(query),
-  )
+  return cities.value.filter((city) => {
+    const searchableFields = [
+      city.name_ar,
+      city.name_en,
+      city.region,
+      city.description,
+      city.short_description,
+      city.slug,
+    ]
+
+    return searchableFields.filter(Boolean).join(' ').toLowerCase().includes(query)
+  })
 })
+
+// فتح نموذج الإضافة
+function openCreateForm() {
+  resetForm()
+  showForm.value = true
+
+  window.scrollTo({
+    top: 0,
+    behavior: 'smooth',
+  })
+}
 
 // إعادة النموذج إلى حالته الأصلية
 function resetForm() {
@@ -94,13 +164,21 @@ function resetForm() {
   errorMessage.value = ''
 }
 
+// إغلاق النموذج
+function closeForm() {
+  resetForm()
+  showForm.value = false
+}
+
 // بدء تعديل مدينة
 function editCity(city) {
   form.value = mapCityToForm(city)
   editingId.value = city.id
   isEditing.value = true
+
   errorMessage.value = ''
   successMessage.value = ''
+  showForm.value = true
 
   window.scrollTo({
     top: 0,
@@ -112,30 +190,23 @@ function editCity(city) {
 function prepareCityData() {
   return {
     name_ar: form.value.name_ar.trim(),
-    name_en: form.value.name_en.trim(),
-    slug: form.value.slug.trim(),
     region: form.value.region.trim(),
     short_description: form.value.short_description.trim(),
     description: form.value.description.trim(),
     image: form.value.image.trim(),
-    map_url: form.value.map_url.trim(),
     status: form.value.status,
-    latitude: form.value.latitude === '' ? null : Number(form.value.latitude),
-    longitude: form.value.longitude === '' ? null : Number(form.value.longitude),
   }
 }
 
-// التحقق من الحقول قبل الإرسال
+// التحقق من البيانات قبل الإرسال
 function validateForm() {
   const requiredFields = [
     form.value.name_ar,
-    form.value.name_en,
-    form.value.slug,
     form.value.region,
     form.value.short_description,
     form.value.description,
     form.value.image,
-    form.value.map_url,
+    form.value.status,
   ]
 
   if (requiredFields.some((field) => !String(field).trim())) {
@@ -143,28 +214,19 @@ function validateForm() {
     return false
   }
 
-  if (!/^[a-zA-Z0-9_-]+$/.test(form.value.slug.trim())) {
-    errorMessage.value = 'الرابط المختصر يجب أن يحتوي على أحرف إنجليزية وأرقام وشرطات فقط.'
+  if (!['published', 'draft'].includes(form.value.status)) {
+    errorMessage.value = 'يرجى اختيار حالة نشر صحيحة.'
     return false
   }
 
-  if (
-    form.value.latitude !== '' &&
-    (!Number.isFinite(Number(form.value.latitude)) ||
-      Number(form.value.latitude) < -90 ||
-      Number(form.value.latitude) > 90)
-  ) {
-    errorMessage.value = 'خط العرض يجب أن يكون بين -90 و90.'
-    return false
-  }
+  try {
+    const imageUrl = new URL(form.value.image.trim())
 
-  if (
-    form.value.longitude !== '' &&
-    (!Number.isFinite(Number(form.value.longitude)) ||
-      Number(form.value.longitude) < -180 ||
-      Number(form.value.longitude) > 180)
-  ) {
-    errorMessage.value = 'خط الطول يجب أن يكون بين -180 و180.'
+    if (!['http:', 'https:'].includes(imageUrl.protocol)) {
+      throw new Error('Invalid image URL')
+    }
+  } catch {
+    errorMessage.value = 'يرجى إدخال رابط صورة صحيح يبدأ بـ https:// أو http://.'
     return false
   }
 
@@ -176,7 +238,9 @@ async function saveCity() {
   errorMessage.value = ''
   successMessage.value = ''
 
-  if (!validateForm()) return
+  if (!validateForm()) {
+    return
+  }
 
   isSaving.value = true
 
@@ -185,16 +249,26 @@ async function saveCity() {
 
     if (isEditing.value) {
       await updateCityApi(editingId.value, cityData)
-      successMessage.value = 'تم تحديث بيانات المدينة بنجاح.'
     } else {
       await createCity(cityData)
-      successMessage.value = 'تمت إضافة المدينة بنجاح.'
     }
 
-    resetForm()
-    await loadCities()
+    const successText = isEditing.value
+      ? 'تم تحديث بيانات المدينة بنجاح.'
+      : 'تمت إضافة المدينة بنجاح.'
+
+    // إغلاق النموذج بعد نجاح طلب الحفظ
+    closeForm()
+    successMessage.value = successText
+
+    // تحديث القائمة بشكل منفصل حتى لا نعتبر الحفظ فاشلًا
+    const refreshed = await loadCities({ showError: false })
+
+    if (!refreshed) {
+      errorMessage.value = 'تم الحفظ بنجاح، لكن تعذر تحديث قائمة المدن. يمكنك إعادة المحاولة.'
+    }
   } catch (error) {
-    errorMessage.value = error.message
+    errorMessage.value = error.message || 'حدث خطأ أثناء حفظ بيانات المدينة.'
   } finally {
     isSaving.value = false
   }
@@ -204,7 +278,9 @@ async function saveCity() {
 async function removeCity(city) {
   const confirmed = window.confirm(`هل أنت متأكد من حذف مدينة ${city.name_ar}؟`)
 
-  if (!confirmed) return
+  if (!confirmed) {
+    return
+  }
 
   errorMessage.value = ''
   successMessage.value = ''
@@ -216,18 +292,25 @@ async function removeCity(city) {
     cities.value = cities.value.filter((item) => item.id !== city.id)
 
     if (editingId.value === city.id) {
-      resetForm()
+      closeForm()
     }
 
     successMessage.value = 'تم حذف المدينة بنجاح.'
   } catch (error) {
-    errorMessage.value = error.message
+    errorMessage.value = error.message || 'حدث خطأ أثناء حذف المدينة.'
   } finally {
     deletingId.value = null
   }
 }
 
-onMounted(loadCities)
+// العودة إلى لوحة التحكم
+function goToDashboard() {
+  router.push('/admin')
+}
+
+onMounted(() => {
+  loadCities()
+})
 </script>
 
 <template>
@@ -235,30 +318,43 @@ onMounted(loadCities)
     <MainNavbar />
 
     <main class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <!-- عنوان الصفحة -->
+      <!-- رأس الصفحة -->
       <div class="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p class="mb-2 text-sm font-semibold text-[#176B45]">لوحة تحكم المدير</p>
 
-          <h1 class="text-3xl font-bold text-gray-900">إدارة المدن الفلسطينية</h1>
+          <h1 class="text-2xl font-bold text-gray-900 sm:text-3xl">إدارة المدن الفلسطينية</h1>
 
-          <p class="mt-2 text-gray-500">يمكنك إضافة المدن وتعديل بياناتها وحذفها.</p>
+          <p class="mt-2 text-sm text-gray-500">
+            إدارة المدن الفلسطينية ومعلوماتها الثقافية والجغرافية.
+          </p>
         </div>
 
         <button
-          @click="router.push('/admin')"
-          class="rounded-xl border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100"
+          type="button"
+          @click="goToDashboard"
+          class="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100"
         >
+          <ArrowRight :size="18" />
           العودة إلى لوحة التحكم
         </button>
       </div>
 
-      <!-- رسائل النظام -->
+      <!-- رسائل النجاح والخطأ -->
       <div
         v-if="errorMessage"
-        class="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700"
+        class="mb-5 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700"
       >
-        {{ errorMessage }}
+        <span>{{ errorMessage }}</span>
+
+        <button
+          v-if="!isLoading && !showForm"
+          type="button"
+          @click="loadCities()"
+          class="shrink-0 font-bold underline"
+        >
+          إعادة المحاولة
+        </button>
       </div>
 
       <div
@@ -268,75 +364,132 @@ onMounted(loadCities)
         {{ successMessage }}
       </div>
 
-      <!-- نموذج الإضافة والتعديل -->
-      <section class="mb-10 rounded-2xl bg-white p-6 shadow-sm">
-        <h2 class="mb-6 text-xl font-bold text-gray-900">
-          {{ isEditing ? 'تعديل بيانات المدينة' : 'إضافة مدينة جديدة' }}
-        </h2>
+      <!-- بطاقات الإحصائيات -->
+      <section class="mb-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <!-- إجمالي المدن -->
+        <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-sm font-medium text-gray-500">إجمالي المدن</p>
 
-        <form @submit.prevent="saveCity" class="space-y-5">
+              <h2 class="mt-3 text-3xl font-bold text-gray-900">
+                {{ totalCities }}
+              </h2>
+            </div>
+
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-xl bg-green-50 text-[#176B45]"
+            >
+              <MapPin :size="25" />
+            </div>
+          </div>
+        </div>
+
+        <!-- المدن المنشورة -->
+        <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-sm font-medium text-gray-500">المدن المنشورة</p>
+
+              <h2 class="mt-3 text-3xl font-bold text-green-700">
+                {{ publishedCities }}
+              </h2>
+            </div>
+
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-xl bg-green-50 text-green-700"
+            >
+              <MapPinned :size="25" />
+            </div>
+          </div>
+        </div>
+
+        <!-- المسودات -->
+        <div class="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-sm font-medium text-gray-500">المدن كمسودات</p>
+
+              <h2 class="mt-3 text-3xl font-bold text-amber-600">
+                {{ draftCities }}
+              </h2>
+            </div>
+
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-600"
+            >
+              <Pencil :size="24" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- نموذج الإضافة والتعديل -->
+      <section
+        v-if="showForm"
+        class="mb-8 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
+      >
+        <!-- رأس النموذج -->
+        <div class="flex items-center justify-between gap-3 bg-[#123D2B] px-6 py-5 text-white">
+          <div>
+            <h2 class="text-lg font-bold">
+              {{ isEditing ? 'تعديل بيانات المدينة' : 'إضافة مدينة جديدة' }}
+            </h2>
+
+            <p class="mt-1 text-sm text-green-100">
+              أدخل البيانات باللغة العربية، وسيتم توليد البيانات الأخرى تلقائيًا.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            @click="closeForm"
+            :disabled="isSaving"
+            class="rounded-lg p-2 transition hover:bg-white/10 disabled:opacity-50"
+            title="إغلاق النموذج"
+          >
+            <X :size="22" />
+          </button>
+        </div>
+
+        <!-- محتوى النموذج -->
+        <form @submit.prevent="saveCity" class="space-y-6 p-6">
           <div class="grid gap-5 md:grid-cols-2">
             <!-- الاسم العربي -->
             <div>
-              <label class="mb-2 block font-semibold text-gray-700"> اسم المدينة بالعربية * </label>
+              <label class="mb-2 block text-sm font-semibold text-gray-700">
+                اسم المدينة بالعربية *
+              </label>
 
               <input
                 v-model="form.name_ar"
                 type="text"
                 required
+                maxlength="255"
                 placeholder="مثال: القدس"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#176B45]"
-              />
-            </div>
-
-            <!-- الاسم الإنجليزي -->
-            <div>
-              <label class="mb-2 block font-semibold text-gray-700">
-                اسم المدينة بالإنجليزية *
-              </label>
-
-              <input
-                v-model="form.name_en"
-                type="text"
-                required
-                dir="ltr"
-                placeholder="Example: Jerusalem"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
-              />
-            </div>
-
-            <!-- Slug -->
-            <div>
-              <label class="mb-2 block font-semibold text-gray-700">
-                الرابط المختصر (Slug) *
-              </label>
-
-              <input
-                v-model="form.slug"
-                type="text"
-                required
-                dir="ltr"
-                placeholder="jerusalem"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
+                class="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
               />
             </div>
 
             <!-- المنطقة -->
             <div>
-              <label class="mb-2 block font-semibold text-gray-700"> المنطقة * </label>
+              <label class="mb-2 block text-sm font-semibold text-gray-700"> المنطقة * </label>
 
               <input
                 v-model="form.region"
                 type="text"
                 required
+                maxlength="255"
                 placeholder="مثال: الضفة الغربية"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#176B45]"
+                class="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
               />
             </div>
 
-            <!-- الصورة -->
-            <div>
-              <label class="mb-2 block font-semibold text-gray-700"> رابط صورة المدينة * </label>
+            <!-- رابط الصورة -->
+            <div class="md:col-span-2">
+              <label class="mb-2 block text-sm font-semibold text-gray-700">
+                رابط صورة المدينة *
+              </label>
 
               <input
                 v-model="form.image"
@@ -344,90 +497,63 @@ onMounted(loadCities)
                 required
                 dir="ltr"
                 placeholder="https://example.com/image.jpg"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
+                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
               />
-            </div>
 
-            <!-- رابط الخريطة -->
-            <div>
-              <label class="mb-2 block font-semibold text-gray-700"> رابط الخريطة * </label>
+              <p class="mt-2 text-xs text-gray-400">
+                أدخل رابطًا مباشرًا للصورة يبدأ بـ https:// أو http://.
+              </p>
 
-              <input
-                v-model="form.map_url"
-                type="url"
-                required
-                dir="ltr"
-                placeholder="https://maps.google.com/..."
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
-              />
+              <!-- معاينة الصورة -->
+              <div v-if="form.image" class="mt-4">
+                <p class="mb-2 text-sm font-medium text-gray-600">معاينة الصورة</p>
+
+                <img
+                  :src="form.image"
+                  :alt="form.name_ar || 'معاينة صورة المدينة'"
+                  class="h-48 w-full rounded-xl border border-gray-200 object-cover sm:w-80"
+                  @error="$event.target.style.display = 'none'"
+                  @load="$event.target.style.display = 'block'"
+                />
+              </div>
             </div>
 
             <!-- الوصف المختصر -->
             <div class="md:col-span-2">
-              <label class="mb-2 block font-semibold text-gray-700"> الوصف المختصر * </label>
+              <label class="mb-2 block text-sm font-semibold text-gray-700">
+                الوصف المختصر *
+              </label>
 
               <textarea
                 v-model="form.short_description"
-                rows="2"
+                rows="3"
                 required
-                placeholder="نبذة قصيرة تظهر في بطاقة المدينة..."
-                class="w-full resize-y rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#176B45]"
+                placeholder="اكتب نبذة قصيرة عن المدينة تظهر في بطاقة المدينة..."
+                class="w-full resize-y rounded-xl border border-gray-300 px-4 py-3 outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
               ></textarea>
             </div>
 
             <!-- الوصف الكامل -->
             <div class="md:col-span-2">
-              <label class="mb-2 block font-semibold text-gray-700"> الوصف الكامل * </label>
+              <label class="mb-2 block text-sm font-semibold text-gray-700"> الوصف الكامل * </label>
 
               <textarea
                 v-model="form.description"
-                rows="5"
+                rows="6"
                 required
-                placeholder="اكتبي نبذة عن المدينة وتاريخها وتراثها..."
-                class="w-full resize-y rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#176B45]"
+                placeholder="اكتب وصفًا شاملًا عن المدينة وتاريخها وتراثها ومعالمها..."
+                class="w-full resize-y rounded-xl border border-gray-300 px-4 py-3 outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
               ></textarea>
             </div>
 
-            <!-- خط العرض -->
+            <!-- حالة النشر -->
             <div>
-              <label class="mb-2 block font-semibold text-gray-700"> خط العرض (Latitude) </label>
-
-              <input
-                v-model="form.latitude"
-                type="number"
-                step="any"
-                min="-90"
-                max="90"
-                dir="ltr"
-                placeholder="31.7683"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
-              />
-            </div>
-
-            <!-- خط الطول -->
-            <div>
-              <label class="mb-2 block font-semibold text-gray-700"> خط الطول (Longitude) </label>
-
-              <input
-                v-model="form.longitude"
-                type="number"
-                step="any"
-                min="-180"
-                max="180"
-                dir="ltr"
-                placeholder="35.2137"
-                class="w-full rounded-xl border border-gray-300 px-4 py-3 text-left outline-none focus:border-[#176B45]"
-              />
-            </div>
-
-            <!-- حالة المدينة -->
-            <div>
-              <label class="mb-2 block font-semibold text-gray-700"> حالة المدينة * </label>
+              <label class="mb-2 block text-sm font-semibold text-gray-700"> حالة النشر * </label>
 
               <select
                 v-model="form.status"
                 required
-                class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:border-[#176B45]"
+                class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
               >
                 <option value="published">منشورة</option>
                 <option value="draft">مسودة</option>
@@ -436,114 +562,263 @@ onMounted(loadCities)
           </div>
 
           <!-- أزرار النموذج -->
-          <div class="flex flex-wrap gap-3">
+          <div class="flex flex-wrap gap-3 border-t border-gray-100 pt-5">
             <button
               type="submit"
               :disabled="isSaving"
-              class="rounded-xl bg-[#176B45] px-7 py-3 font-bold text-white transition hover:bg-[#105437] disabled:cursor-not-allowed disabled:opacity-60"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B45] px-7 py-3 font-bold text-white transition hover:bg-[#105437] disabled:cursor-not-allowed disabled:opacity-60"
             >
+              <Save :size="18" />
+
               {{ isSaving ? 'جارٍ الحفظ...' : isEditing ? 'حفظ التعديلات' : 'إضافة المدينة' }}
             </button>
 
             <button
-              v-if="isEditing"
               type="button"
-              @click="resetForm"
-              class="rounded-xl border border-gray-300 px-7 py-3 font-semibold text-gray-700 hover:bg-gray-100"
+              @click="closeForm"
+              :disabled="isSaving"
+              class="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-7 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-50"
             >
-              إلغاء التعديل
+              <X :size="18" />
+              إلغاء
             </button>
           </div>
         </form>
       </section>
 
       <!-- قائمة المدن -->
-      <section class="rounded-2xl bg-white p-6 shadow-sm">
-        <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <section class="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <!-- رأس القائمة -->
+        <div class="flex flex-wrap items-center justify-between gap-4 p-6">
           <div>
             <h2 class="text-xl font-bold text-gray-900">المدن الموجودة</h2>
 
-            <p class="mt-1 text-sm text-gray-500">عدد المدن: {{ cities.length }}</p>
+            <p class="mt-1 text-sm text-gray-500">إدارة بيانات المدن وحالة نشرها.</p>
           </div>
 
-          <input
-            v-model="searchQuery"
-            type="search"
-            placeholder="ابحث عن مدينة..."
-            class="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-[#176B45] sm:max-w-xs"
-          />
-        </div>
-
-        <!-- أثناء التحميل -->
-        <div v-if="isLoading" class="py-12 text-center text-gray-500">
-          جارٍ تحميل المدن من قاعدة البيانات...
-        </div>
-
-        <!-- قائمة المدن -->
-        <div v-else-if="filteredCities.length" class="space-y-4">
-          <article
-            v-for="city in filteredCities"
-            :key="city.id"
-            class="flex flex-col gap-4 rounded-xl border border-gray-200 p-4 sm:flex-row sm:items-center"
+          <button
+            v-if="!showForm"
+            type="button"
+            @click="openCreateForm"
+            :disabled="isLoading"
+            class="inline-flex items-center gap-2 rounded-xl bg-[#176B45] px-5 py-3 font-bold text-white transition hover:bg-[#105437] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <img
-              :src="city.image"
-              :alt="city.name_ar"
-              class="h-28 w-full rounded-lg object-cover sm:w-40"
-            />
-
-            <div class="min-w-0 flex-1">
-              <h3 class="text-lg font-bold text-gray-900">
-                {{ city.name_ar }}
-              </h3>
-
-              <p class="text-sm text-gray-500" dir="ltr">
-                {{ city.name_en }}
-              </p>
-
-              <p class="mt-1 text-sm text-[#176B45]">
-                {{ city.region }}
-              </p>
-
-              <p class="mt-2 line-clamp-2 text-sm text-gray-500">
-                {{ city.short_description }}
-              </p>
-
-              <span
-                :class="
-                  city.status === 'published'
-                    ? 'bg-green-50 text-green-700'
-                    : 'bg-amber-50 text-amber-700'
-                "
-                class="mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold"
-              >
-                {{ city.status === 'published' ? 'منشورة' : 'مسودة' }}
-              </span>
-            </div>
-
-            <div class="flex shrink-0 gap-2">
-              <button
-                @click="editCity(city)"
-                class="rounded-lg bg-blue-50 px-4 py-2 font-semibold text-blue-700 hover:bg-blue-100"
-              >
-                تعديل
-              </button>
-
-              <button
-                @click="removeCity(city)"
-                :disabled="deletingId === city.id"
-                class="rounded-lg bg-red-50 px-4 py-2 font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-              >
-                {{ deletingId === city.id ? 'جارٍ الحذف...' : 'حذف' }}
-              </button>
-            </div>
-          </article>
+            <Plus :size="19" />
+            إضافة مدينة
+          </button>
         </div>
 
-        <!-- لا توجد نتائج -->
-        <p v-else-if="!isLoading" class="py-10 text-center text-gray-500">
-          لا توجد مدن تطابق البحث.
-        </p>
+        <!-- شريط البحث -->
+        <div class="border-t border-gray-100 px-6 py-5">
+          <div class="relative w-full sm:max-w-md">
+            <Search :size="19" class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" />
+
+            <input
+              v-model="searchQuery"
+              type="search"
+              placeholder="ابحث باسم المدينة أو المنطقة..."
+              class="w-full rounded-xl border border-gray-300 py-3 pr-11 pl-4 outline-none transition focus:border-[#176B45] focus:ring-2 focus:ring-[#176B45]/10"
+            />
+          </div>
+
+          <p class="mt-2 text-xs text-gray-400">
+            عدد النتائج: {{ filteredCities.length }} من {{ totalCities }} مدينة
+          </p>
+        </div>
+
+        <!-- حالة التحميل -->
+        <div
+          v-if="isLoading"
+          class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-gray-500"
+        >
+          <div
+            class="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#176B45]"
+          ></div>
+
+          <p class="text-sm">جارٍ تحميل المدن من قاعدة البيانات...</p>
+        </div>
+
+        <!-- حالة عدم وجود مدن -->
+        <div
+          v-else-if="cities.length === 0"
+          class="flex flex-col items-center justify-center px-6 py-16 text-center"
+        >
+          <MapPin :size="42" class="mb-3 text-gray-300" />
+
+          <h3 class="text-lg font-bold text-gray-700">لا توجد مدن حتى الآن</h3>
+
+          <p class="mt-2 text-sm text-gray-500">يمكنك البدء بإضافة أول مدينة فلسطينية.</p>
+
+          <button
+            type="button"
+            @click="openCreateForm"
+            class="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#176B45] px-5 py-3 font-semibold text-white hover:bg-[#105437]"
+          >
+            <Plus :size="18" />
+            إضافة مدينة
+          </button>
+        </div>
+
+        <!-- لا توجد نتائج للبحث -->
+        <div
+          v-else-if="filteredCities.length === 0"
+          class="flex flex-col items-center justify-center px-6 py-16 text-center"
+        >
+          <Search :size="38" class="mb-3 text-gray-300" />
+
+          <h3 class="font-bold text-gray-700">لا توجد نتائج مطابقة</h3>
+
+          <p class="mt-2 text-sm text-gray-500">جرّب البحث باستخدام اسم آخر أو منطقة مختلفة.</p>
+
+          <button
+            type="button"
+            @click="searchQuery = ''"
+            class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#176B45] hover:underline"
+          >
+            <RotateCcw :size="16" />
+            مسح البحث
+          </button>
+        </div>
+
+        <!-- جدول المدن -->
+        <div v-else class="overflow-x-auto border-t border-gray-100">
+          <table class="w-full min-w-[1050px] text-right">
+            <thead class="bg-[#123D2B] text-sm text-white">
+              <tr>
+                <th class="px-5 py-4 font-semibold">المدينة</th>
+
+                <th class="px-5 py-4 font-semibold">المنطقة</th>
+
+                <th class="px-5 py-4 font-semibold">الموقع الجغرافي</th>
+
+                <th class="px-5 py-4 font-semibold">حالة النشر</th>
+
+                <th class="px-5 py-4 text-center font-semibold">الإجراءات</th>
+              </tr>
+            </thead>
+
+            <tbody class="divide-y divide-gray-100">
+              <tr
+                v-for="city in filteredCities"
+                :key="city.id"
+                class="transition hover:bg-[#F8FAF8]"
+              >
+                <!-- بيانات المدينة -->
+                <td class="px-5 py-4">
+                  <div class="flex items-center gap-3">
+                    <img
+                      v-if="city.image"
+                      :src="city.image"
+                      :alt="city.name_ar"
+                      class="h-14 w-20 shrink-0 rounded-lg border border-gray-100 object-cover"
+                    />
+
+                    <div
+                      v-else
+                      class="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-400"
+                    >
+                      <MapPin :size="23" />
+                    </div>
+
+                    <div class="min-w-0">
+                      <p class="font-bold text-gray-900">
+                        {{ city.name_ar }}
+                      </p>
+
+                      <p v-if="city.name_en" class="mt-1 text-xs text-gray-500" dir="ltr">
+                        {{ city.name_en }}
+                      </p>
+
+                      <p v-if="city.slug" class="mt-1 text-xs text-gray-400" dir="ltr">
+                        {{ city.slug }}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+
+                <!-- المنطقة -->
+                <td class="px-5 py-4">
+                  <span class="text-sm font-medium text-gray-700">
+                    {{ city.region || 'غير محددة' }}
+                  </span>
+                </td>
+
+                <!-- الموقع الجغرافي -->
+                <td class="px-5 py-4">
+                  <a
+                    v-if="city.map_url"
+                    :href="city.map_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-2 text-sm font-semibold text-[#176B45] hover:underline"
+                  >
+                    <MapPin :size="16" />
+                    عرض على الخريطة
+                  </a>
+
+                  <p
+                    v-else-if="city.latitude !== null && city.longitude !== null"
+                    class="text-xs text-gray-500"
+                    dir="ltr"
+                  >
+                    {{ city.latitude }}, {{ city.longitude }}
+                  </p>
+
+                  <span v-else class="text-xs text-gray-400"> غير متوفر </span>
+                </td>
+
+                <!-- حالة النشر -->
+                <td class="px-5 py-4">
+                  <span
+                    :class="
+                      city.status === 'published'
+                        ? 'bg-green-50 text-green-700'
+                        : 'bg-amber-50 text-amber-700'
+                    "
+                    class="inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold"
+                  >
+                    {{ city.status === 'published' ? 'منشورة' : 'مسودة' }}
+                  </span>
+                </td>
+
+                <!-- الإجراءات -->
+                <td class="px-5 py-4">
+                  <div class="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      @click="editCity(city)"
+                      :disabled="deletingId === city.id || isSaving"
+                      title="تعديل المدينة"
+                      class="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
+                    >
+                      <Pencil :size="17" />
+                    </button>
+
+                    <button
+                      type="button"
+                      @click="removeCity(city)"
+                      :disabled="deletingId === city.id || isSaving"
+                      title="حذف المدينة"
+                      class="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span
+                        v-if="deletingId === city.id"
+                        class="h-4 w-4 animate-spin rounded-full border-2 border-red-300 border-t-red-700"
+                      ></span>
+
+                      <Trash2 v-else :size="17" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- تذييل الجدول -->
+        <div v-if="!isLoading && filteredCities.length" class="border-t border-gray-100 px-6 py-4">
+          <p class="text-xs text-gray-500">يتم عرض {{ filteredCities.length }} مدينة.</p>
+        </div>
       </section>
     </main>
 
